@@ -1,0 +1,56 @@
+name: Market Robot
+on:
+  schedule:
+    - cron: "*/15 3-10 * * 1-5"   # every 15 min, 08:30-16:15 IST, Mon-Fri (GitHub may run a few minutes late)
+  workflow_dispatch:              # "Run workflow" button for a scan any time
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: robot
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unpack robot
+        run: unzip -o -q robot.zip
+      - name: Install
+        run: pip install -q -r requirements.txt
+      - name: Restore robot memory (alerts sent, OI baseline)
+        uses: actions/cache/restore@v4
+        with:
+          path: robot/state
+          key: robot-state-${{ github.run_id }}
+          restore-keys: robot-state-
+      - name: Scan the market
+        run: python -m robot.run_once
+        env:
+          AMIR_STALE_SEC: "2700"
+          AMIR_CAPITAL: ${{ vars.AMIR_CAPITAL || '100000' }}
+          ANGEL_API_KEY: ${{ secrets.ANGEL_API_KEY }}
+          ANGEL_HIST_API_KEY: ${{ secrets.ANGEL_HIST_API_KEY }}
+          ANGEL_CLIENT_CODE: ${{ secrets.ANGEL_CLIENT_CODE }}
+          ANGEL_PIN: ${{ secrets.ANGEL_PIN }}
+          ANGEL_TOTP_SECRET: ${{ secrets.ANGEL_TOTP_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Save robot memory
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: robot/state
+          key: robot-state-${{ github.run_id }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
