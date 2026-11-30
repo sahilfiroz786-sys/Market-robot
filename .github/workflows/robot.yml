@@ -1,8 +1,8 @@
 name: Market Robot
 on:
   schedule:
-    - cron: "*/15 3-10 * * 1-5"   # every 15 min, 08:30-16:15 IST, Mon-Fri (GitHub may run a few minutes late)
-  workflow_dispatch:              # "Run workflow" button for a scan any time
+    - cron: "*/15 3-10 * * 1-5"
+  workflow_dispatch:
 permissions:
   contents: read
   pages: write
@@ -13,6 +13,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -25,7 +26,7 @@ jobs:
         run: unzip -o -q robot.zip
       - name: Install
         run: pip install -q -r requirements.txt
-      - name: Restore robot memory (alerts sent, OI baseline)
+      - name: Restore robot memory
         uses: actions/cache/restore@v4
         with:
           path: robot/state
@@ -41,6 +42,8 @@ jobs:
           ANGEL_CLIENT_CODE: ${{ secrets.ANGEL_CLIENT_CODE }}
           ANGEL_PIN: ${{ secrets.ANGEL_PIN }}
           ANGEL_TOTP_SECRET: ${{ secrets.ANGEL_TOTP_SECRET }}
+          GROWW_TOTP_TOKEN: ${{ secrets.GROWW_TOTP_TOKEN }}
+          GROWW_TOTP_SECRET: ${{ secrets.GROWW_TOTP_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save robot memory
