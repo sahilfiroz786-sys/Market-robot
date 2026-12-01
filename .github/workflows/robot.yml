@@ -1,8 +1,16 @@
 name: Market Robot
 on:
   schedule:
-    - cron: "*/15 3-10 * * 1-5"
-  workflow_dispatch:
+    - cron: "*/15 3-10 * * 1-5"   # every 15 min, 08:30-16:15 IST, Mon-Fri (GitHub may run a few minutes late)
+  workflow_dispatch:              # "Run workflow" button for a scan any time
+    inputs:
+      task:
+        description: "What should the robot do?"
+        type: choice
+        default: "Scan market"
+        options:
+          - "Scan market"
+          - "Send Telegram test message"
 permissions:
   contents: read
   pages: write
@@ -26,7 +34,7 @@ jobs:
         run: unzip -o -q robot.zip
       - name: Install
         run: pip install -q -r requirements.txt
-      - name: Restore robot memory
+      - name: Restore robot memory (alerts sent, OI baseline)
         uses: actions/cache/restore@v4
         with:
           path: robot/state
@@ -36,6 +44,7 @@ jobs:
         run: python -m robot.run_once
         env:
           AMIR_STALE_SEC: "2700"
+          ROBOT_TASK: ${{ inputs.task || 'Scan market' }}
           AMIR_CAPITAL: ${{ vars.AMIR_CAPITAL || '100000' }}
           ANGEL_API_KEY: ${{ secrets.ANGEL_API_KEY }}
           ANGEL_HIST_API_KEY: ${{ secrets.ANGEL_HIST_API_KEY }}
@@ -43,9 +52,9 @@ jobs:
           ANGEL_PIN: ${{ secrets.ANGEL_PIN }}
           ANGEL_TOTP_SECRET: ${{ secrets.ANGEL_TOTP_SECRET }}
           KOTAK_CONSUMER_KEY: ${{ secrets.KOTAK_CONSUMER_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GROWW_TOTP_TOKEN: ${{ secrets.GROWW_TOTP_TOKEN }}
           GROWW_TOTP_SECRET: ${{ secrets.GROWW_TOTP_SECRET }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       - name: Save robot memory
