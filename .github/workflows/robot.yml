@@ -1,7 +1,11 @@
 name: Market Robot
 on:
   schedule:
-    - cron: "*/5 3-10 * * 1-5"    # every 5 min, 08:30-16:25 IST, Mon-Fri (GitHub may run a few minutes late)
+    # Starters only. Each run starts the next one itself (robot/chain.py) every ~5 min until 15:33 IST,
+    # because GitHub's timer skips most scheduled runs. These restart the chain if it ever stops.
+    - cron: "25,45 3 * * 1-5"     # 08:55 and 09:15 IST
+    - cron: "*/30 4-9 * * 1-5"    # every 30 min, 09:30-15:00 IST (backup)
+    - cron: "20 10 * * 1-5"       # 15:50 IST: end-of-day scan
   workflow_dispatch:              # "Run workflow" button for a scan any time
     inputs:
       task:
@@ -10,9 +14,9 @@ on:
         default: "Scan market"
         options:
           - "Scan market"
-          - "Send Telegram test message"
 permissions:
   contents: read
+  actions: write      # lets a run start the next scan (workflow_dispatch); nothing else
   pages: write
   id-token: write
 concurrency:
@@ -26,12 +30,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - run: date +%s > /tmp/robot_t0
       - uses: actions/checkout@v4
+      - name: Unpack robot
+        run: unzip -o -q robot.zip
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Unpack robot
-        run: unzip -o -q robot.zip
+          cache: pip
       - name: Install
         run: pip install -q -r requirements.txt
       - name: Restore robot memory (alerts sent, OI baseline)
@@ -43,7 +49,7 @@ jobs:
       - name: Scan the market
         run: python -m robot.run_once
         env:
-          AMIR_STALE_SEC: "2700"
+          AMIR_STALE_SEC: "900"
           ROBOT_TASK: ${{ inputs.task || 'Scan market' }}
           AMIR_CAPITAL: ${{ vars.AMIR_CAPITAL || '100000' }}
           ANGEL_API_KEY: ${{ secrets.ANGEL_API_KEY }}
@@ -68,3 +74,8 @@ jobs:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: Start the next scan (market hours only)
+        if: always()
+        run: python -m robot.chain
+        env:
+          GH_TOKEN: ${{ github.token }}
